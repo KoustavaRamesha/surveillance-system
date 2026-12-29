@@ -187,7 +187,7 @@ async function api(path, options = {}, timeoutMs = 5000) {
   }
 }
 
-function showToast(title, body, tone = "info") {
+function showToast(title, body, tone = "info", detail = "") {
   const toast = make("div", "toast");
   toast.dataset.tone = tone;
   const dot = make("span", "dot");
@@ -197,6 +197,7 @@ function showToast(title, body, tone = "info") {
   const content = make("div", "toast-body");
   content.append(make("p", "toast-title", title));
   if (body) content.append(make("p", "caption secondary", body));
+  if (detail) content.append(make("p", "caption", detail));
   const close = make("button", "icon-button small");
   close.type = "button";
   close.setAttribute("aria-label", "Dismiss notification");
@@ -1090,10 +1091,12 @@ async function pollEvents() {
       if (event.kind === "alert") {
         const data = event.data || {};
         const severity = String(data.severity || "").toLowerCase();
+        const isHigh = severity === "critical" || severity === "high";
         showToast(
           `${titleCase(data.event_type)} detected`,
           `${data.camera_name || data.camera_id || "Camera"}${data.zone ? ` · ${data.zone}` : ""}${data.source_type === "replay" ? " · replay (no SMS)" : ""}`,
-          severity === "critical" || severity === "high" ? "alert" : "online"
+          isHigh ? "alert" : "online",
+          isHigh ? String(data.recommendation || "") : ""
         );
         refreshIncidents = true;
       } else if (event.kind === "error") {
