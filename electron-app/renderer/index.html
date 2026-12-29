@@ -141,7 +141,7 @@
   <dialog id="add-camera-dialog" class="sheet" aria-labelledby="add-camera-title">
     <form id="add-camera-form" method="dialog" novalidate>
       <h2 id="add-camera-title" class="sheet-title">Add Camera</h2>
-      <p class="caption secondary sheet-intro">A USB camera uses its index (for example 0). A network camera uses its RTSP or HTTP address. A recorded video file (for example .mp4 or .avi) plays in replay mode and never sends SMS alerts.</p>
+      <p class="caption secondary sheet-intro">A USB camera uses its index (for example 0). A network camera uses its RTSP or HTTP address. A recorded video file (for example .mp4 or .avi) plays in replay mode and never sends WhatsApp alerts.</p>
       <div class="detected">
         <button type="button" id="detect-cameras" class="button tinted small">Scan USB cameras</button>
         <p id="detected-status" class="caption secondary" role="status" hidden></p>
@@ -243,10 +243,10 @@
     <div class="settings-block">
       <h3 class="settings-heading">Monitoring</h3>
       <p class="settings-row"><span class="secondary">Mode</span> <span id="settings-mode">Live monitoring</span></p>
-      <p class="settings-row"><span class="secondary">SMS alerts</span> <span id="settings-sms">–</span></p>
+      <p class="settings-row"><span class="secondary">WhatsApp alerts</span> <span id="settings-sms">–</span></p>
       <p class="settings-row"><span class="secondary">Backend</span> <span class="mono" id="settings-backend">–</span></p>
     </div>
-    <p class="caption secondary">Settings such as thresholds live in the project's config.py. Demo and replay analysis never send SMS.</p>
+    <p class="caption secondary">Settings such as thresholds live in the project's config.py. Demo and replay analysis never send WhatsApp.</p>
     <div class="sheet-actions">
       <button type="button" id="settings-open-evidence" class="button tinted">Open Evidence Folder</button>
       <button type="button" id="settings-close" class="button prominent">Done</button>

@@ -862,7 +862,7 @@ class SurveillanceService:
         if live_online and replay_online:
             mode, mode_label = "mixed", "LIVE + REPLAY"
         elif replay_online:
-            mode, mode_label = "replay", "REPLAY — SMS OFF"
+            mode, mode_label = "replay", "REPLAY — WHATSAPP OFF"
         elif live_online:
             mode, mode_label = "live", "LIVE MONITORING"
         else:

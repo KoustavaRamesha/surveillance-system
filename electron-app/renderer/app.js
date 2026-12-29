@@ -452,7 +452,7 @@ function renderBanners() {
   const replayCameras = state.cameras.filter((camera) => camera.connected && camera.mode === "replay");
   if (replayCameras.length > 0) {
     ui.replayBanner.hidden = false;
-    ui.replayBannerText.textContent = `${replayCameras.length} recorded video${replayCameras.length === 1 ? "" : "s"} playing in replay mode. Replay footage is analyzed for review, not live alerts. SMS notifications are off for these cameras.`;
+    ui.replayBannerText.textContent = `${replayCameras.length} recorded video${replayCameras.length === 1 ? "" : "s"} playing in replay mode. Replay footage is analyzed for review, not live alerts. WhatsApp notifications are off for these cameras.`;
   } else {
     ui.replayBanner.hidden = true;
   }
@@ -1135,7 +1135,7 @@ async function pollEvents() {
         const severity = String(data.severity || "").toLowerCase();
         const isHigh = severity === "critical" || severity === "high";
         const title = `${titleCase(data.event_type)} detected`;
-        const body = `${data.camera_name || data.camera_id || "Camera"}${data.zone ? ` · ${data.zone}` : ""}${data.source_type === "replay" ? " · replay (no SMS)" : ""}`;
+        const body = `${data.camera_name || data.camera_id || "Camera"}${data.zone ? ` · ${data.zone}` : ""}${data.source_type === "replay" ? " · replay (no WhatsApp)" : ""}`;
         const detail = isHigh ? String(data.recommendation || "") : "";
         showToast(title, body, isHigh ? "alert" : "online", detail);
         state.notifications.unshift({

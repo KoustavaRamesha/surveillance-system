@@ -27,20 +27,33 @@ def _get_auth() -> Tuple[Optional[Tuple[str, str]], str]:
     return None, account_sid
 
 
+def _whatsapp_number(value: str) -> str:
+    value = (value or "").strip()
+    if not value:
+        return value
+    if value.lower().startswith("whatsapp:"):
+        return value
+    return f"whatsapp:{value}"
+
+
 def _dispatch_twilio_request(
     auth: Tuple[str, str],
     account_sid: str,
     from_number: str,
     to_number: str,
     message: str,
+    content_sid: str = "",
 ) -> Dict[str, Any]:
-    """Execute synchronous POST to Twilio Messages API."""
+    """Execute synchronous POST to Twilio Messages API (WhatsApp)."""
     url = f"https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json"
     payload = {
-        "From": from_number,
-        "To": to_number,
-        "Body": message,
+        "From": _whatsapp_number(from_number),
+        "To": _whatsapp_number(to_number),
     }
+    if content_sid:
+        payload["ContentSid"] = content_sid
+    else:
+        payload["Body"] = message
     try:
         response = requests.post(
             url,
@@ -51,8 +64,8 @@ def _dispatch_twilio_request(
         if response.status_code in (200, 201):
             data = response.json()
             sid = data.get("sid", "UNKNOWN_SID")
-            logger.info("Twilio SMS sent successfully! SID: %s | To: %s", sid, to_number)
-            print(f"\n{'='*55}\n[TWILIO SMS SENT]\nSID: {sid}\nTo: {to_number}\nMessage: {message}\n{'='*55}\n")
+            logger.info("Twilio WhatsApp sent successfully! SID: %s | To: %s", sid, to_number)
+            print(f"\n{'='*55}\n[TWILIO WHATSAPP SENT]\nSID: {sid}\nTo: {to_number}\nMessage: {message}\n{'='*55}\n")
             return {"success": True, "status_code": response.status_code, "sid": sid, "error": None}
         else:
             err_data = {}
@@ -95,6 +108,7 @@ def send_sms_alert(message: str, async_send: bool = True, source: str = "live") 
     auth, account_sid = _get_auth()
     from_number = getattr(config, "TWILIO_FROM_NUMBER", "").strip()
     to_number = getattr(config, "TWILIO_TO_NUMBER", "").strip()
+    content_sid = getattr(config, "TWILIO_CONTENT_SID", "").strip()
 
     # If sender or recipient phone numbers are not configured yet
     if not from_number or not to_number:
@@ -120,14 +134,14 @@ def send_sms_alert(message: str, async_send: bool = True, source: str = "live") 
     if async_send:
         worker_thread = threading.Thread(
             target=_dispatch_twilio_request,
-            args=(auth, account_sid, from_number, to_number, message),
+            args=(auth, account_sid, from_number, to_number, message, content_sid),
             daemon=True,
-            name="TwilioSmsDispatcher",
+            name="TwilioWhatsAppDispatcher",
         )
         worker_thread.start()
         return True
     else:
-        result = _dispatch_twilio_request(auth, account_sid, from_number, to_number, message)
+        result = _dispatch_twilio_request(auth, account_sid, from_number, to_number, message, content_sid)
         return bool(result.get("success"))
 
 
@@ -140,13 +154,14 @@ def send_test_sms(
     auth, account_sid = _get_auth()
     from_num = (from_number or getattr(config, "TWILIO_FROM_NUMBER", "")).strip()
     to_num = (to_number or getattr(config, "TWILIO_TO_NUMBER", "")).strip()
+    content_sid = getattr(config, "TWILIO_CONTENT_SID", "").strip()
 
     if not auth or not account_sid:
         return {"success": False, "status_code": 0, "sid": None, "error": "Missing Twilio credentials"}
     if not from_num or not to_num:
         return {"success": False, "status_code": 0, "sid": None, "error": "Both sender and recipient phone numbers are required"}
 
-    return _dispatch_twilio_request(auth, account_sid, from_num, to_num, message)
+    return _dispatch_twilio_request(auth, account_sid, from_num, to_num, message, content_sid)
 
 
 test_send_sms = send_test_sms

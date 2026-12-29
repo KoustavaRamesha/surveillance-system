@@ -85,6 +85,7 @@ TWILIO_API_KEY_SID = os.getenv("TWILIO_API_KEY_SID", "")
 TWILIO_API_KEY_SECRET = os.getenv("TWILIO_API_KEY_SECRET", "")
 TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
 TWILIO_TO_NUMBER = os.getenv("TWILIO_TO_NUMBER", "")
+TWILIO_CONTENT_SID = os.getenv("TWILIO_CONTENT_SID", "")
 # Outbound SMS stays off until it is explicitly enabled.
 TWILIO_SMS_ENABLED = os.getenv("TWILIO_SMS_ENABLED", "false").lower() in ("true", "1", "yes")
 
