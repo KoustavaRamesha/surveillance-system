@@ -209,7 +209,7 @@ function showToast(title, body, tone = "info", detail = "") {
   while (ui.toastRegion.children.length > 4) {
     ui.toastRegion.lastElementChild.remove();
   }
-  setTimeout(() => toast.remove(), tone === "alert" ? 15000 : 7000);
+  setTimeout(() => toast.remove(), tone === "alert" ? 5000 : 7000);
 }
 
 /* ------------------------------------------------------------- preview socket */
