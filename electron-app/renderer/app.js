@@ -33,6 +33,7 @@ const state = {
   cameraRefreshTimer: null,
   zoneCameraId: null,
   zoneObjectUrl: null,
+  evidenceObjectUrl: null,
   detecting: false,
 };
 
@@ -978,18 +979,35 @@ async function setIncidentStatus(incidentId, status, button) {
   }
 }
 
-function openEvidence(incident) {
+async function openEvidence(incident) {
   ui.evidenceTitle.textContent = `${titleCase(incident.event_type)} evidence`;
   ui.evidenceImage.alt = `Evidence snapshot for ${titleCase(incident.event_type)} on ${incident.camera_name || incident.camera_id || "camera"}`;
-  ui.evidenceImage.onload = () => {
-    ui.evidenceMeta.textContent = `${incident.camera_name || incident.camera_id || "System"} · ${incident.zone || "Global"} · ${incident.timestamp || ""}`;
-  };
-  ui.evidenceImage.onerror = () => {
+  ui.evidenceMeta.textContent = "Loading evidence...";
+  ui.evidenceImage.removeAttribute("src");
+  if (state.evidenceObjectUrl) {
+    URL.revokeObjectURL(state.evidenceObjectUrl);
+    state.evidenceObjectUrl = null;
+  }
+  ui.evidenceDialog.showModal();
+  try {
+    const response = await fetch(`${API}/api/incidents/${incident.id}/evidence?t=${Date.now()}`);
+    if (!response.ok) throw new Error("missing");
+    const blob = await response.blob();
+    if (!ui.evidenceDialog.open) return;
+    state.evidenceObjectUrl = URL.createObjectURL(blob);
+    ui.evidenceImage.onload = () => {
+      ui.evidenceMeta.textContent = `${incident.camera_name || incident.camera_id || "System"} · ${incident.zone || "Global"} · ${incident.timestamp || ""}`;
+    };
+    ui.evidenceImage.onerror = () => {
+      ui.evidenceMeta.textContent = "The evidence image file is missing or cannot be read.";
+      ui.evidenceImage.removeAttribute("src");
+    };
+    ui.evidenceImage.src = state.evidenceObjectUrl;
+  } catch (_error) {
+    if (!ui.evidenceDialog.open) return;
     ui.evidenceMeta.textContent = "The evidence image file is missing or cannot be read.";
     ui.evidenceImage.removeAttribute("src");
-  };
-  ui.evidenceImage.src = `${API}/api/incidents/${incident.id}/evidence?t=${Date.now()}`;
-  ui.evidenceDialog.showModal();
+  }
 }
 
 /* ------------------------------------------------------------- polling */
@@ -1552,6 +1570,10 @@ function bindEvents() {
   ui.evidenceClose.addEventListener("click", () => ui.evidenceDialog.close());
   ui.evidenceDialog.addEventListener("close", () => {
     ui.evidenceImage.removeAttribute("src");
+    if (state.evidenceObjectUrl) {
+      URL.revokeObjectURL(state.evidenceObjectUrl);
+      state.evidenceObjectUrl = null;
+    }
   });
   ui.settingsClose.addEventListener("click", () => ui.settingsDialog.close());
   ui.settingsOpenEvidence.addEventListener("click", () => {
