@@ -414,13 +414,18 @@ function renderBanners() {
   }
 
   const summary = models.summary || "Models loading...";
-  if (summary === "All detection features available") {
+  // The detection-limit callout is only useful while models are still loading or
+  // failed to load. Missing optional features (such as helmet or vest checks) are
+  // already listed in Settings, so the banner is hidden once models are ready.
+  if (models.state === "ready" && !models.fire_smoke_loading) {
     ui.capabilityCallout.hidden = true;
   } else {
     ui.capabilityCallout.hidden = false;
     let text = summary;
-    if (models.state === "loading" || models.fire_smoke_loading) {
-      text = models.state === "loading" ? "Models are loading. AI is not analyzing frames yet." : `${summary} Fire and smoke model is still loading.`;
+    if (models.state === "loading") {
+      text = "Models are loading. AI is not analyzing frames yet.";
+    } else if (models.fire_smoke_loading) {
+      text = `${summary} Fire and smoke model is still loading.`;
     }
     ui.capabilityText.textContent = text;
   }
