@@ -35,6 +35,8 @@ const state = {
   zoneObjectUrl: null,
   evidenceObjectUrl: null,
   detecting: false,
+  notifications: [],
+  unreadNotifications: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -97,6 +99,14 @@ const ui = {
   evidenceMeta: $("evidence-meta"),
   evidenceClose: $("evidence-close"),
   evidenceTitle: $("evidence-title"),
+  notificationsButton: $("notifications-button"),
+  notificationsBadge: $("notifications-badge"),
+  notificationsDialog: $("notifications-dialog"),
+  notificationsTitle: $("notifications-title"),
+  notificationsList: $("notifications-list"),
+  notificationsEmpty: $("notifications-empty"),
+  notificationsClear: $("notifications-clear"),
+  notificationsClose: $("notifications-close"),
   settingsDialog: $("settings-dialog"),
   settingsClose: $("settings-close"),
   settingsOpenEvidence: $("settings-open-evidence"),
@@ -209,7 +219,39 @@ function showToast(title, body, tone = "info", detail = "") {
   while (ui.toastRegion.children.length > 4) {
     ui.toastRegion.lastElementChild.remove();
   }
-  setTimeout(() => toast.remove(), tone === "alert" ? 5000 : 7000);
+  setTimeout(() => toast.remove(), tone === "alert" ? 15000 : 7000);
+}
+
+function updateNotificationBadge() {
+  const count = state.unreadNotifications;
+  if (count > 0) {
+    ui.notificationsBadge.hidden = false;
+    ui.notificationsBadge.textContent = count > 99 ? "99+" : String(count);
+  } else {
+    ui.notificationsBadge.hidden = true;
+    ui.notificationsBadge.textContent = "0";
+  }
+}
+
+function renderNotifications() {
+  const list = ui.notificationsList;
+  list.replaceChildren();
+  if (state.notifications.length === 0) {
+    ui.notificationsEmpty.hidden = false;
+    list.hidden = true;
+    return;
+  }
+  ui.notificationsEmpty.hidden = true;
+  list.hidden = false;
+  for (const item of state.notifications) {
+    const card = make("div", "notification-item");
+    card.dataset.tone = item.tone;
+    card.append(make("p", "toast-title", item.title));
+    card.append(make("p", "caption secondary", item.body));
+    if (item.detail) card.append(make("p", "caption", item.detail));
+    card.append(make("p", "caption secondary notification-time", item.time));
+    list.append(card);
+  }
 }
 
 /* ------------------------------------------------------------- preview socket */
@@ -1092,12 +1134,22 @@ async function pollEvents() {
         const data = event.data || {};
         const severity = String(data.severity || "").toLowerCase();
         const isHigh = severity === "critical" || severity === "high";
-        showToast(
-          `${titleCase(data.event_type)} detected`,
-          `${data.camera_name || data.camera_id || "Camera"}${data.zone ? ` · ${data.zone}` : ""}${data.source_type === "replay" ? " · replay (no SMS)" : ""}`,
-          isHigh ? "alert" : "online",
-          isHigh ? String(data.recommendation || "") : ""
-        );
+        const title = `${titleCase(data.event_type)} detected`;
+        const body = `${data.camera_name || data.camera_id || "Camera"}${data.zone ? ` · ${data.zone}` : ""}${data.source_type === "replay" ? " · replay (no SMS)" : ""}`;
+        const detail = isHigh ? String(data.recommendation || "") : "";
+        showToast(title, body, isHigh ? "alert" : "online", detail);
+        state.notifications.unshift({
+          id: `${data.db_id || data.id || Date.now()}-${Date.now()}`,
+          title,
+          body,
+          detail,
+          tone: isHigh ? "alert" : "online",
+          time: data.timestamp || new Date().toLocaleString(),
+        });
+        if (state.notifications.length > 50) state.notifications.length = 50;
+        state.unreadNotifications += 1;
+        updateNotificationBadge();
+        if (ui.notificationsDialog.open) renderNotifications();
         refreshIncidents = true;
       } else if (event.kind === "error") {
         showToast("Alert processing error", event.data.message || "Unknown error", "alert");
@@ -1577,6 +1629,19 @@ function bindEvents() {
       URL.revokeObjectURL(state.evidenceObjectUrl);
       state.evidenceObjectUrl = null;
     }
+  });
+  ui.notificationsButton.addEventListener("click", () => {
+    state.unreadNotifications = 0;
+    updateNotificationBadge();
+    renderNotifications();
+    ui.notificationsDialog.showModal();
+  });
+  ui.notificationsClose.addEventListener("click", () => ui.notificationsDialog.close());
+  ui.notificationsClear.addEventListener("click", () => {
+    state.notifications = [];
+    state.unreadNotifications = 0;
+    updateNotificationBadge();
+    renderNotifications();
   });
   ui.settingsClose.addEventListener("click", () => ui.settingsDialog.close());
   ui.settingsOpenEvidence.addEventListener("click", () => {

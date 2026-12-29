@@ -1280,3 +1280,41 @@ p {
     gap: var(--space-2);
   }
 }
+
+.notification-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--system-red, #ff3b30);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+#notifications-button { position: relative; }
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  max-height: 40vh;
+  overflow: auto;
+  padding: var(--space-2, 8px) 0;
+}
+
+.notification-item {
+  padding: var(--space-3, 12px);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 0.5px var(--separator);
+}
+
+.notification-item[data-tone="alert"] { border-left: 3px solid var(--system-red, #ff3b30); }
+
+.notification-time { opacity: 0.7; margin-top: 4px; }
