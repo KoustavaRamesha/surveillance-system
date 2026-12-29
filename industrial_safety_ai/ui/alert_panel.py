@@ -76,7 +76,7 @@ class EvidencePreviewDialog(QDialog):
                 background: #1E2330;
                 color: #94A3B8;
                 border-radius: 15px;
-                font-size: 13px;
+                font-size: 13pt;
                 font-weight: bold;
                 border: 1px solid #2D3748;
             }
@@ -135,7 +135,7 @@ class EvidencePreviewDialog(QDialog):
             rec_layout.setContentsMargins(10, 4, 10, 4)
             rec_lbl = QLabel(f"<b>Action Recommendation:</b> {rec}")
             rec_lbl.setTextFormat(Qt.RichText)
-            rec_lbl.setStyleSheet("color: #FCD34D; font-size: 11px;")
+            rec_lbl.setStyleSheet("color: #FCD34D; font-size: 11pt;")
             rec_layout.addWidget(rec_lbl)
             layout.addWidget(rec_frame)
 
@@ -154,7 +154,7 @@ class EvidencePreviewDialog(QDialog):
                     border: 1px solid #2D3748;
                     border-radius: 5px;
                     padding: 6px 14px;
-                    font-size: 11px;
+                    font-size: 11pt;
                 }
                 QPushButton:hover {
                     background: #2D3748;
@@ -178,7 +178,7 @@ class EvidencePreviewDialog(QDialog):
                     border: 1px solid #059669;
                     border-radius: 5px;
                     padding: 6px 16px;
-                    font-size: 11px;
+                    font-size: 11pt;
                     font-weight: bold;
                 }
                 QPushButton:hover {
@@ -198,7 +198,7 @@ class EvidencePreviewDialog(QDialog):
                 border: 1px solid #2D3748;
                 border-radius: 5px;
                 padding: 6px 16px;
-                font-size: 11px;
+                font-size: 11pt;
             }
             QPushButton:hover {
                 background: #2D3748;
@@ -368,7 +368,7 @@ class AlertCardWidget(QFrame):
             color: #CBD5E1;
             border-radius: 3px;
             padding: 2px 6px;
-            font-size: 10px;
+            font-size: 10pt;
             font-weight: 600;
         """)
         meta_row.addWidget(cam_chip)
@@ -380,7 +380,7 @@ class AlertCardWidget(QFrame):
             color: #CBD5E1;
             border-radius: 3px;
             padding: 2px 6px;
-            font-size: 10px;
+            font-size: 10pt;
             font-weight: 600;
         """)
         meta_row.addWidget(zone_chip)
@@ -393,7 +393,7 @@ class AlertCardWidget(QFrame):
                 color: {theme['chip_text']};
                 border-radius: 3px;
                 padding: 2px 6px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: bold;
             """)
             meta_row.addWidget(conf_chip)
@@ -405,7 +405,7 @@ class AlertCardWidget(QFrame):
         rec = self.alert.get("recommendation")
         if rec:
             rec_lbl = QLabel(f"ACTION: {rec}")
-            rec_lbl.setStyleSheet("color: #FCD34D; font-size: 10px; background: rgba(0,0,0,0.22); border-radius: 3px; padding: 2px 6px;")
+            rec_lbl.setStyleSheet("color: #FCD34D; font-size: 10pt; background: rgba(0,0,0,0.22); border-radius: 3px; padding: 2px 6px;")
             main_layout.addWidget(rec_lbl)
 
         # -------------------------------------------------------------
@@ -433,7 +433,7 @@ class AlertCardWidget(QFrame):
                     color: #93C5FD;
                     border: 1px solid #2B3A54;
                     border-radius: 4px;
-                    font-size: 10px;
+                    font-size: 10pt;
                     padding: 2px 8px;
                 }
                 QPushButton:hover {
@@ -456,7 +456,7 @@ class AlertCardWidget(QFrame):
                     color: #E2E8F0;
                     border: 1px solid #33394D;
                     border-radius: 4px;
-                    font-size: 10px;
+                    font-size: 10pt;
                     padding: 2px 8px;
                 }
                 QPushButton:hover {
@@ -477,7 +477,7 @@ class AlertCardWidget(QFrame):
                 color: #FCD34D;
                 border: 1px solid #B45309;
                 border-radius: 4px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: bold;
                 padding: 2px 8px;
             }
@@ -499,7 +499,7 @@ class AlertCardWidget(QFrame):
                 color: #6EE7B7;
                 border: 1px solid #059669;
                 border-radius: 4px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: bold;
                 padding: 2px 10px;
             }
@@ -521,16 +521,16 @@ class AlertCardWidget(QFrame):
             self.status_lbl.setStyleSheet("color: #60A5FA; font-weight: bold;")
             if hasattr(self, "ack_btn"):
                 self.ack_btn.setEnabled(False)
-                self.ack_btn.setStyleSheet("background: #171B26; color: #475569; border: 1px solid #222634; border-radius: 4px; font-size: 10px;")
+                self.ack_btn.setStyleSheet("background: #171B26; color: #475569; border: 1px solid #222634; border-radius: 4px; font-size: 10pt;")
         elif s == "resolved":
             self.status_lbl.setText("● RESOLVED")
             self.status_lbl.setStyleSheet("color: #34D399; font-weight: bold;")
             if hasattr(self, "ack_btn"):
                 self.ack_btn.setEnabled(False)
-                self.ack_btn.setStyleSheet("background: #171B26; color: #475569; border: 1px solid #222634; border-radius: 4px; font-size: 10px;")
+                self.ack_btn.setStyleSheet("background: #171B26; color: #475569; border: 1px solid #222634; border-radius: 4px; font-size: 10pt;")
             if hasattr(self, "res_btn"):
                 self.res_btn.setEnabled(False)
-                self.res_btn.setStyleSheet("background: #171B26; color: #475569; border: 1px solid #222634; border-radius: 4px; font-size: 10px;")
+                self.res_btn.setStyleSheet("background: #171B26; color: #475569; border: 1px solid #222634; border-radius: 4px; font-size: 10pt;")
         else:
             self.status_lbl.setText("● ACTIVE")
             self.status_lbl.setStyleSheet("color: #EF4444; font-weight: bold;")
@@ -579,7 +579,8 @@ class AlertPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumWidth(350)
+        self.setMinimumWidth(300)
+        self.setAccessibleName("Alert panel")
         self._alerts: list[dict[str, Any]] = []
         self._card_widgets: list[AlertCardWidget] = []
         self._current_filter: str = "ALL"  # ALL, CRITICAL, HIGH, MEDIUM, RESOLVED
@@ -643,7 +644,7 @@ class AlertPanel(QWidget):
                 color: #CBD5E1;
                 border: 1px solid #263248;
                 border-radius: 4px;
-                font-size: 9px;
+                font-size: 9pt;
                 font-weight: bold;
                 padding: 2px 8px;
             }
@@ -738,6 +739,7 @@ class AlertPanel(QWidget):
         search_layout.setSpacing(4)
 
         self.search_input = QLineEdit()
+        self.search_input.setAccessibleName("Search alerts")
         self.search_input.setPlaceholderText("Search camera, zone, threat...")
         self.search_input.setFixedHeight(26)
         self.search_input.setStyleSheet("""
@@ -747,7 +749,7 @@ class AlertPanel(QWidget):
                 border: 1px solid #1E273A;
                 border-radius: 4px;
                 padding: 2px 8px;
-                font-size: 11px;
+                font-size: 11pt;
             }
             QLineEdit:focus {
                 border-color: #3B82F6;
@@ -765,7 +767,7 @@ class AlertPanel(QWidget):
                 color: #94A3B8;
                 border: 1px solid #1E273A;
                 border-radius: 4px;
-                font-size: 10px;
+                font-size: 10pt;
             }
             QPushButton:hover {
                 background: #263248;
@@ -789,7 +791,7 @@ class AlertPanel(QWidget):
         # Empty State Placeholder
         self.empty_label = QLabel("No active safety breaches.\nAll camera zones secure.")
         self.empty_label.setAlignment(Qt.AlignCenter)
-        self.empty_label.setStyleSheet("color: #475569; font-size: 11px; padding: 25px 0;")
+        self.empty_label.setStyleSheet("color: #475569; font-size: 11pt; padding: 25px 0;")
         layout.addWidget(self.empty_label)
 
         # -------------------------------------------------------------
@@ -811,7 +813,7 @@ class AlertPanel(QWidget):
                 border: 1px solid #B45309;
                 border-radius: 4px;
                 padding: 4px 8px;
-                font-size: 11px;
+                font-size: 11pt;
                 font-weight: bold;
             }
             QPushButton:hover {
@@ -837,7 +839,7 @@ class AlertPanel(QWidget):
                 border: 1px solid #059669;
                 border-radius: 4px;
                 padding: 4px 10px;
-                font-size: 11px;
+                font-size: 11pt;
                 font-weight: bold;
             }
             QPushButton:hover {
@@ -870,7 +872,7 @@ class AlertPanel(QWidget):
                 border: 1px solid #263248;
                 border-radius: 4px;
                 padding: 6px 10px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: 600;
             }
             QPushButton:hover {
@@ -890,7 +892,7 @@ class AlertPanel(QWidget):
                 border: 1px solid #059669;
                 border-radius: 4px;
                 padding: 6px 10px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: 600;
             }
             QPushButton:hover {
@@ -910,7 +912,7 @@ class AlertPanel(QWidget):
                 border: 1px solid #1E273A;
                 border-radius: 4px;
                 padding: 6px 8px;
-                font-size: 10px;
+                font-size: 10pt;
             }
             QPushButton:hover {
                 background: #1E273A;
@@ -932,7 +934,7 @@ class AlertPanel(QWidget):
                     color: #CBD5E1;
                     border: 1px solid #263248;
                     border-radius: 4px;
-                    font-size: 9px;
+                    font-size: 9pt;
                     font-weight: bold;
                     padding: 2px 8px;
                 }
@@ -949,7 +951,7 @@ class AlertPanel(QWidget):
                     color: #F87171;
                     border: 1px solid #7F1D1D;
                     border-radius: 4px;
-                    font-size: 9px;
+                    font-size: 9pt;
                     font-weight: bold;
                     padding: 2px 8px;
                 }
@@ -974,7 +976,7 @@ class AlertPanel(QWidget):
                         color: #FFFFFF;
                         border: 1px solid #60A5FA;
                         border-radius: 3px;
-                        font-size: 10px;
+                        font-size: 10pt;
                         font-weight: bold;
                         padding: 2px 6px;
                     }
@@ -986,7 +988,7 @@ class AlertPanel(QWidget):
                         color: #94A3B8;
                         border: 1px solid #1E273A;
                         border-radius: 3px;
-                        font-size: 10px;
+                        font-size: 10pt;
                         padding: 2px 6px;
                     }
                     QPushButton:hover {

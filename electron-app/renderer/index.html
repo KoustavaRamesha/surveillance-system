@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; connect-src http://127.0.0.1:* ws://127.0.0.1:*; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Industrial Safety Monitor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Cameras">
+      <div class="sidebar-head">
+        <div>
+          <h2 class="section-title">Cameras</h2>
+          <p id="camera-summary" class="caption secondary">Loading cameras…</p>
+        </div>
+        <button id="sidebar-add-button" class="icon-button" type="button" aria-label="Add camera" title="Add camera">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      <nav id="camera-list" class="sidebar-list" aria-label="Registered cameras"></nav>
+      <p id="sidebar-empty" class="sidebar-empty caption secondary" hidden>No cameras registered yet.</p>
+      <div class="sidebar-foot">
+        <p class="caption secondary">Cameras keep recording detections here even when the grid or panel is hidden.</p>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="toolbar" role="banner">
+        <button id="sidebar-toggle" class="icon-button" type="button" aria-label="Hide cameras panel" aria-pressed="true" title="Show or hide cameras panel (Ctrl+B)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+        </button>
+        <div class="title-block">
+          <h1 class="page-title">Monitoring</h1>
+          <p id="mode-label" class="mode-label">LIVE MONITORING</p>
+        </div>
+        <div class="toolbar-spacer"></div>
+        <div class="layout-control" role="radiogroup" aria-label="Camera grid layout">
+          <button type="button" class="segment" data-layout="1x1" role="radio" aria-checked="false">1×1</button>
+          <button type="button" class="segment" data-layout="2x2" role="radio" aria-checked="true">2×2</button>
+          <button type="button" class="segment" data-layout="3x3" role="radio" aria-checked="false">3×3</button>
+          <button type="button" class="segment" data-layout="4x4" role="radio" aria-checked="false">4×4</button>
+        </div>
+        <button id="disconnect-all-button" class="button tinted" type="button">Disconnect All</button>
+        <button id="connect-all-button" class="button tinted" type="button">Connect All</button>
+        <button id="add-camera-button" class="button prominent" type="button">Add Camera</button>
+      </header>
+
+      <div class="workspace">
+        <main class="content" role="main">
+          <div id="backend-banner" class="banner-error" role="alert" hidden>
+            <strong>Backend unreachable.</strong> The detection service is not responding. Retrying every few seconds.
+          </div>
+
+          <div id="replay-banner" class="callout" role="status" hidden>
+            <p class="callout-title">Replay mode</p>
+            <p id="replay-banner-text" class="callout-text"></p>
+          </div>
+
+          <section class="metrics" aria-label="Performance">
+            <article class="metric-card">
+              <p class="metric-label">Inference</p>
+              <p class="metric-value"><span id="metric-fps" class="mono">0.0</span><span class="metric-unit">FPS</span></p>
+            </article>
+            <article class="metric-card">
+              <p class="metric-label">Oldest AI frame</p>
+              <p class="metric-value"><span id="metric-age" class="mono">–</span><span class="metric-unit">s ago</span></p>
+            </article>
+            <article class="metric-card">
+              <p class="metric-label">Alert latency P95</p>
+              <p class="metric-value"><span id="metric-latency" class="mono">–</span><span class="metric-unit">s</span></p>
+            </article>
+            <article class="metric-card">
+              <p class="metric-label">Dropped frames</p>
+              <p class="metric-value"><span id="metric-dropped" class="mono">0</span><span class="metric-unit">total</span></p>
+            </article>
+          </section>
+
+          <section id="capability-callout" class="callout" hidden aria-live="polite">
+            <p class="callout-title">Detection limits</p>
+            <p id="capability-text" class="callout-text"></p>
+          </section>
+
+          <section aria-labelledby="feeds-title">
+            <div class="section-head">
+              <h2 id="feeds-title" class="section-title">Live feeds</h2>
+              <p id="hidden-cameras-note" class="caption secondary" hidden></p>
+            </div>
+            <div id="camera-grid" class="camera-grid" data-layout="2x2"></div>
+            <div id="camera-empty" class="empty-state" hidden>
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><path d="M15 10l5-3v10l-5-3"/></svg>
+              <p class="empty-title">No cameras yet</p>
+              <p class="caption secondary">Add a USB camera index or a stream address to start monitoring.</p>
+              <button id="empty-add-button" class="button prominent" type="button">Add Camera</button>
+            </div>
+          </section>
+        </main>
+
+        <section id="inspector" class="inspector" aria-labelledby="alerts-title">
+          <div class="inspector-head">
+            <div>
+              <h2 id="alerts-title" class="section-title">Alerts</h2>
+              <p id="alert-counts" class="caption secondary">–</p>
+            </div>
+            <button id="refresh-alerts-button" class="icon-button" type="button" aria-label="Refresh alerts" title="Refresh alerts">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>
+            </button>
+          </div>
+
+          <div class="inspector-filters">
+            <label class="visually-hidden" for="alert-search">Search alerts</label>
+            <div class="search-field">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input id="alert-search" type="search" placeholder="Search camera, zone or event" autocomplete="off">
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Incident source">
+              <button type="button" class="segment" data-source="live" role="radio" aria-checked="true">Live</button>
+              <button type="button" class="segment" data-source="demo" role="radio" aria-checked="false">Demo</button>
+              <button type="button" class="segment" data-source="replay" role="radio" aria-checked="false">Replay</button>
+              <button type="button" class="segment" data-source="all" role="radio" aria-checked="false">All</button>
+            </div>
+          </div>
+
+          <div id="alert-list" class="alert-list" role="list"></div>
+          <div id="alert-empty" class="empty-state compact" hidden>
+            <p class="empty-title">No alerts</p>
+            <p class="caption secondary">Detected incidents appear here. Broadcast alerts are enabled only for live monitoring.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <dialog id="add-camera-dialog" class="sheet" aria-labelledby="add-camera-title">
+    <form id="add-camera-form" method="dialog" novalidate>
+      <h2 id="add-camera-title" class="sheet-title">Add Camera</h2>
+      <p class="caption secondary sheet-intro">A USB camera uses its index (for example 0). A network camera uses its RTSP or HTTP address. A recorded video file (for example .mp4 or .avi) plays in replay mode and never sends SMS alerts.</p>
+      <label class="field">
+        <span class="field-label">Name</span>
+        <input id="camera-name" name="name" type="text" required maxlength="60" placeholder="Gate camera" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="field-label">Source</span>
+        <input id="camera-source" name="source" type="text" required maxlength="300" placeholder="0 or rtsp://…" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">
+        <span class="field-label">Location <span class="secondary">(optional)</span></span>
+        <input id="camera-location" name="location" type="text" maxlength="80" placeholder="North loading bay" autocomplete="off">
+      </label>
+      <p id="add-camera-error" class="form-error" role="alert" hidden></p>
+      <div class="sheet-actions">
+        <button type="button" id="add-camera-cancel" class="button tinted">Cancel</button>
+        <button type="submit" id="add-camera-submit" class="button prominent">Add and Connect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="zone-dialog" class="sheet wide" aria-labelledby="zone-title">
+    <h2 id="zone-title" class="sheet-title">Restricted zone</h2>
+    <p class="caption secondary sheet-intro">Draw a box on the camera picture, or type its corners as percentages. A person inside the box logs a restricted area intrusion.</p>
+    <div class="zone-stage">
+      <div id="zone-canvas" class="zone-canvas" aria-label="Camera picture for drawing the zone">
+        <img id="zone-image" alt="Camera snapshot for drawing the zone" draggable="false" hidden>
+        <div id="zone-image-empty" class="zone-image-empty" hidden>No frame yet. Connect the camera and wait for a picture, or type the box corners below.</div>
+        <div id="zone-box" class="zone-box" hidden></div>
+      </div>
+    </div>
+    <div class="zone-fields">
+      <label class="field">
+        <span class="field-label">Name</span>
+        <input id="zone-name" type="text" maxlength="60" placeholder="Restricted Zone" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="field-label">Left %</span>
+        <input id="zone-x1" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="20">
+      </label>
+      <label class="field">
+        <span class="field-label">Top %</span>
+        <input id="zone-y1" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="20">
+      </label>
+      <label class="field">
+        <span class="field-label">Right %</span>
+        <input id="zone-x2" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="80">
+      </label>
+      <label class="field">
+        <span class="field-label">Bottom %</span>
+        <input id="zone-y2" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="80">
+      </label>
+    </div>
+    <p id="zone-error" class="form-error" role="alert" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" id="zone-clear" class="button tinted zone-clear-button">Clear zone</button>
+      <button type="button" id="zone-cancel" class="button tinted">Cancel</button>
+      <button type="button" id="zone-save" class="button prominent">Save zone</button>
+    </div>
+  </dialog>
+
+  <dialog id="evidence-dialog" class="sheet wide" aria-labelledby="evidence-title">
+    <h2 id="evidence-title" class="sheet-title">Evidence</h2>
+    <div class="evidence-frame">
+      <img id="evidence-image" alt="" width="640" height="360">
+    </div>
+    <p id="evidence-meta" class="caption secondary"></p>
+    <div class="sheet-actions">
+      <button type="button" id="evidence-close" class="button tinted">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title">
+    <h2 id="settings-title" class="sheet-title">Settings</h2>
+    <div class="settings-block">
+      <h3 class="settings-heading">Models</h3>
+      <p id="settings-primary" class="settings-row"><span class="secondary">Primary</span> <span class="mono" id="settings-primary-value">–</span></p>
+      <p id="settings-fire" class="settings-row"><span class="secondary">Fire and smoke</span> <span class="mono" id="settings-fire-value">–</span></p>
+      <p id="settings-capabilities" class="caption secondary"></p>
+    </div>
+    <div class="settings-block">
+      <h3 class="settings-heading">Monitoring</h3>
+      <p class="settings-row"><span class="secondary">Mode</span> <span id="settings-mode">Live monitoring</span></p>
+      <p class="settings-row"><span class="secondary">SMS alerts</span> <span id="settings-sms">–</span></p>
+      <p class="settings-row"><span class="secondary">Backend</span> <span class="mono" id="settings-backend">–</span></p>
+    </div>
+    <p class="caption secondary">Settings such as thresholds live in the project's config.py. Demo and replay analysis never send SMS.</p>
+    <div class="sheet-actions">
+      <button type="button" id="settings-open-evidence" class="button tinted">Open Evidence Folder</button>
+      <button type="button" id="settings-close" class="button prominent">Done</button>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

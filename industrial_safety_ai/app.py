@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 import tempfile
 from typing import Any
+from uuid import uuid4
 
 import cv2
 import pandas as pd
@@ -14,7 +15,10 @@ from config import (
     APP_TITLE,
     ALERT_COOLDOWN_SECONDS,
     DEFAULT_CONFIDENCE,
-    DEFAULT_FRAME_SKIP,
+    DEFAULT_FIRE_CONFIDENCE,
+    DEFAULT_KNIFE_CONFIDENCE,
+    DEFAULT_SMOKE_CONFIDENCE,
+    FIRE_SMOKE_MODEL_PATH,
     DEFAULT_MODEL_PATH,
     DEFAULT_STATUS,
     DEFAULT_ZONE,
@@ -22,21 +26,70 @@ from config import (
     SUPPORTED_VIDEO_FORMATS,
     DATABASE_PATH,
     TEMP_DIR,
+    EVIDENCE_DIR,
 )
 from database import add_incident, create_incidents_table, read_incidents, update_incident_status
-from detector import draw_detections, generate_demo_detections, infer_frame, load_model
+from detector import (
+    FireDetectionConfirmer,
+    draw_detections,
+    generate_demo_detections,
+    infer_frame,
+    load_fire_smoke_model,
+    load_model,
+)
 from evidence import save_incident_frame
 from rules import is_loggable_incident, normalize_class_name, recommendation_for_event, severity_for_event
 from zone_monitor import detect_intrusions, draw_zone, validate_zone_coordinates
+from core.policy import DetectionPolicy
 from core.sms_notifier import send_sms_alert
+from core.video_utils import cleanup_temp_uploads, open_video_capture
 
 
 st.set_page_config(page_title=APP_TITLE, layout="wide")
+
+st.markdown(
+    """
+    <style>
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1180px;
+        padding-left: clamp(1rem, 3vw, 2.5rem);
+        padding-right: clamp(1rem, 3vw, 2.5rem);
+    }
+
+    [data-testid="stVideo"],
+    [data-testid="stImage"] {
+        max-width: 960px;
+        margin-inline: auto;
+    }
+
+    [data-testid="stVideo"] video {
+        width: 100%;
+        max-height: 70vh;
+        object-fit: contain;
+    }
+
+    [data-testid="stImage"] img {
+        width: auto !important;
+        height: auto !important;
+        max-width: 100%;
+        max-height: 70vh;
+        object-fit: contain;
+        margin-inline: auto;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 @st.cache_resource(show_spinner=False)
 def get_cached_model(model_path: str) -> Any:
     return load_model(model_path)
+
+
+@st.cache_resource(show_spinner=False)
+def get_cached_fire_smoke_model(model_path: str) -> Any:
+    return load_fire_smoke_model(model_path)
 
 
 def save_uploaded_video(uploaded_file) -> Path:
@@ -107,6 +160,9 @@ def process_video(
     video_path: Path,
     model_path: str,
     confidence_threshold: float,
+    knife_confidence: float,
+    fire_confidence: float,
+    smoke_confidence: float,
     frame_skip: int,
     zone: dict[str, int],
     progress_placeholder,
@@ -116,13 +172,59 @@ def process_video(
     details_placeholder,
     summary_placeholder,
     use_demo_mode: bool,
+    session_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        raise RuntimeError("Unable to open the selected video file.")
+    # The capture is always released, even when processing raises an error.
+    with open_video_capture(video_path) as cap:
+        return _process_video_with_capture(
+            cap=cap,
+            video_path=video_path,
+            model_path=model_path,
+            confidence_threshold=confidence_threshold,
+            knife_confidence=knife_confidence,
+            fire_confidence=fire_confidence,
+            smoke_confidence=smoke_confidence,
+            frame_skip=frame_skip,
+            zone=zone,
+            progress_placeholder=progress_placeholder,
+            frame_placeholder=frame_placeholder,
+            alert_placeholder=alert_placeholder,
+            active_incidents_placeholder=active_incidents_placeholder,
+            details_placeholder=details_placeholder,
+            summary_placeholder=summary_placeholder,
+            use_demo_mode=use_demo_mode,
+            session_id=session_id,
+        )
 
+
+def _process_video_with_capture(
+    cap,
+    video_path: Path,
+    model_path: str,
+    confidence_threshold: float,
+    knife_confidence: float,
+    fire_confidence: float,
+    smoke_confidence: float,
+    frame_skip: int,
+    zone: dict[str, int],
+    progress_placeholder,
+    frame_placeholder,
+    alert_placeholder,
+    active_incidents_placeholder,
+    details_placeholder,
+    summary_placeholder,
+    use_demo_mode: bool,
+    session_id: str | None = None,
+) -> list[dict[str, Any]]:
     model = None
-    demo_mode_active = use_demo_mode
+    fire_smoke_model = None
+    # Operating modes are isolated: uploaded videos are replay analysis and
+    # demo mode is scripted. Neither can send real SMS alerts.
+    demo_mode_active = bool(use_demo_mode)
+    source_type = "demo" if demo_mode_active else "replay"
+    session_id = session_id or uuid4().hex[:12]
+    missing_fire_smoke_labels: set[str] = set()
+
     if not demo_mode_active:
         try:
             model = get_cached_model(model_path)
@@ -131,15 +233,52 @@ def process_video(
             raise FileNotFoundError(
                 f"{exc}. Enable demo mode or provide a trained custom best.pt file."
             ) from exc
-    else:
-        try:
-            model = get_cached_model(model_path)
-        except FileNotFoundError:
-            demo_mode_active = True
+
+        model_names = model.names
+        available_labels = {
+            normalize_class_name(str(label))
+            for label in (model_names.values() if isinstance(model_names, dict) else model_names)
+        }
+        missing_fire_smoke_labels = {"fire", "smoke"} - available_labels
+        if missing_fire_smoke_labels:
+            fire_smoke_model = get_cached_fire_smoke_model(str(FIRE_SMOKE_MODEL_PATH))
+            fire_smoke_names = fire_smoke_model.names
+            fire_smoke_labels = {
+                normalize_class_name(str(label))
+                for label in (
+                    fire_smoke_names.values()
+                    if isinstance(fire_smoke_names, dict)
+                    else fire_smoke_names
+                )
+            }
+            if missing_fire_smoke_labels - fire_smoke_labels:
+                cap.release()
+                raise RuntimeError(
+                    "The configured fire/smoke checkpoint is missing classes: "
+                    f"{', '.join(sorted(missing_fire_smoke_labels - fire_smoke_labels))}"
+                )
+
+        if "knife" not in available_labels:
+            st.warning(
+                "The selected model has no trained knife class. Choose a model trained "
+                "with knife labels to enable knife recognition."
+            )
+
+    # Same per-label thresholds and supplemental rules as the desktop app.
+    policy = DetectionPolicy(
+        confidence=confidence_threshold,
+        knife_confidence=knife_confidence,
+        fire_confidence=fire_confidence,
+        smoke_confidence=smoke_confidence,
+    )
 
     processed_incidents: list[dict[str, Any]] = []
-    latest_logged_time: dict[str, datetime] = {}
+    latest_logged_frame: dict[str, int] = {}
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
+    video_fps = cap.get(cv2.CAP_PROP_FPS)
+    cooldown_fps = video_fps if video_fps > 0 else 30.0
+    cooldown_frames = max(1, round(ALERT_COOLDOWN_SECONDS * cooldown_fps))
+    fire_confirmer = FireDetectionConfirmer()
     frame_index = 0
     processed_frame_index = 0
     incident_counter = 0
@@ -192,7 +331,31 @@ def process_video(
         if demo_mode_active:
             detections = generate_demo_detections(frame, processed_frame_index, validated_zone)
         else:
-            detections = infer_frame(model, frame, confidence_threshold)
+            detections = policy.filter_detections(
+                infer_frame(
+                    model,
+                    frame,
+                    policy.inference_confidence(),
+                    imgsz=960,
+                )
+            )
+            if fire_smoke_model is not None:
+                detections.extend(
+                    policy.filter_supplemental(
+                        infer_frame(
+                            fire_smoke_model,
+                            frame,
+                            policy.supplemental_inference_confidence(),
+                            imgsz=640,
+                        ),
+                        missing_fire_smoke_labels,
+                    )
+                )
+            detections = fire_confirmer.filter(
+                detections,
+                frame_index=frame_index,
+                video_fps=cooldown_fps,
+            )
 
         annotated_frame = draw_zone(frame, validated_zone)
         annotated_frame = draw_detections(annotated_frame, detections)
@@ -204,17 +367,24 @@ def process_video(
             """Check cooldown, save evidence, write to DB, return incident record or None."""
             nonlocal incident_counter, last_alert_message, last_event_summary
             key = _event_key(event_type, validated_zone["name"])
-            last_logged = latest_logged_time.get(key)
-            if last_logged is not None:
-                if (current_time - last_logged).total_seconds() < ALERT_COOLDOWN_SECONDS:
-                    return None
+            last_logged_frame = latest_logged_frame.get(key)
+            if (
+                last_logged_frame is not None
+                and frame_index - last_logged_frame < cooldown_frames
+            ):
+                return None
 
             incident_counter += 1
             severity = severity_for_event(event_type)
             recommendation = recommendation_for_event(event_type)
+            evidence_base_dir = EVIDENCE_DIR / "demo" if source_type == "demo" else EVIDENCE_DIR
             evidence_path = save_incident_frame(
-                annotated_frame, event_type, f"frame{frame_index}_{incident_counter}"
+                annotated_frame,
+                event_type,
+                f"frame{frame_index}_{incident_counter}",
+                base_dir=evidence_base_dir,
             )
+            incident_timestamp = current_time.strftime("%Y-%m-%d %H:%M:%S")
             incident_id = add_incident(
                 event_type=event_type,
                 severity=severity,
@@ -223,11 +393,16 @@ def process_video(
                 recommendation=recommendation,
                 evidence_image_path=str(evidence_path),
                 status=DEFAULT_STATUS,
+                timestamp=incident_timestamp,
+                source_type=source_type,
+                session_id=session_id,
             )
-            latest_logged_time[key] = current_time
-            if severity.lower() in {"critical", "high"}:
+            latest_logged_frame[key] = frame_index
+            # Only live monitoring may send real notifications.
+            if source_type == "live" and severity.lower() in {"critical", "high"}:
                 send_sms_alert(
-                    f"ALERT: {event_type.replace('_', ' ').title()} detected in {validated_zone['name']}."
+                    f"ALERT: {event_type.replace('_', ' ').title()} detected in {validated_zone['name']}.",
+                    source=source_type,
                 )
             last_alert_message = f"{event_type.replace('_', ' ').title()} detected in {validated_zone['name']}"
             last_event_summary = {
@@ -236,11 +411,11 @@ def process_video(
                 "recommendation": recommendation,
                 "confidence": round(float(detection.get("confidence", 0.0)), 2),
                 "zone": validated_zone["name"],
-                "timestamp": current_time.strftime("%Y-%m-%d %H:%M:%S"),
+                "timestamp": incident_timestamp,
             }
             return {
                 "id": incident_id,
-                "timestamp": current_time.strftime("%Y-%m-%d %H:%M:%S"),
+                "timestamp": incident_timestamp,
                 "event_type": event_type,
                 "severity": severity,
                 "zone": validated_zone["name"],
@@ -248,6 +423,7 @@ def process_video(
                 "recommendation": recommendation,
                 "status": DEFAULT_STATUS,
                 "evidence_image_path": str(evidence_path),
+                "source_type": source_type,
             }
 
         # Log restricted-area intrusions
@@ -293,9 +469,12 @@ def render_history_tab() -> None:
     try:
         severity_filter = st.selectbox("Filter by severity", ["All", "Low", "Medium", "High", "Critical"], key="severity_filter")
         status_filter = st.selectbox("Filter by status", ["All", *INCIDENT_STATUSES], key="status_filter")
+        source_options = ["Live", "Replay", "Demo", "All"]
+        source_filter = st.selectbox("Filter by source", source_options, key="source_filter")
         incidents = read_incidents(
             severity=None if severity_filter == "All" else severity_filter,
             status=None if status_filter == "All" else status_filter,
+            source_type=None if source_filter == "All" else source_filter.lower(),
         )
         df = format_incidents_dataframe(incidents)
         st.dataframe(df, use_container_width=True, hide_index=True)
@@ -322,21 +501,69 @@ def render_history_tab() -> None:
 
 def render_analysis_tab() -> None:
     st.subheader("Analyse Video")
-    st.write("Upload a video and choose either the default `yolov8n.pt` checkpoint or a custom `best.pt` safety model.")
+    st.write(
+        "Upload a video and choose the default COCO checkpoint or a custom safety model. "
+        "The COCO model handles knives; a separate model trained on fire/smoke footage detects those hazards."
+    )
     uploaded_file = st.file_uploader("Upload a video file", type=["mp4", "avi", "mov", "mkv"])
 
     model_path_value = st.text_input(
         "Model path",
         value=str(DEFAULT_MODEL_PATH),
-        help="Use the default YOLO checkpoint or point to a custom best.pt file trained for safety classes.",
+        help=(
+            "The default COCO checkpoint includes knife. Fire and smoke are detected by the "
+            "separate fire/smoke checkpoint in the models folder."
+        ),
     )
     use_demo_mode = st.checkbox(
-        "Enable demo mode when no trained custom model is available",
+        "Enable demo mode (scripted incidents, no real alerts)",
         value=False,
-        help="Uses scripted sample incidents so the final demo can still show all required events.",
+        help="Uses scripted sample incidents. Demo records are labelled as demo and never send real SMS.",
     )
+    if use_demo_mode:
+        st.warning(
+            "MODE: DEMO. Incidents are simulated, stored with source 'demo', and no real SMS is sent."
+        )
+    else:
+        st.info(
+            "MODE: VIDEO ANALYSIS (replay). Records are stored with source 'replay'; real SMS is disabled."
+        )
     confidence_threshold = st.slider("Confidence threshold", 0.1, 1.0, float(DEFAULT_CONFIDENCE), 0.05)
-    frame_skip = st.slider("Frame skip", 1, 10, int(DEFAULT_FRAME_SKIP), 1)
+    knife_confidence = st.slider(
+        "Knife confidence",
+        0.05,
+        0.8,
+        float(DEFAULT_KNIFE_CONFIDENCE),
+        0.05,
+        help="Lower values catch smaller knives more often, but can add false alarms.",
+    )
+    fire_confidence = st.slider(
+        "Fire confidence",
+        0.05,
+        0.8,
+        float(DEFAULT_FIRE_CONFIDENCE),
+        0.05,
+        help=(
+            "Fire alerts require repeated detections over 0.5 seconds. Lower values catch "
+            "weaker flame candidates but can add false alarms."
+        ),
+    )
+    smoke_confidence = st.slider(
+        "Smoke confidence",
+        0.05,
+        0.8,
+        float(DEFAULT_SMOKE_CONFIDENCE),
+        0.05,
+        help="Lower values catch weaker smoke candidates but can add false alarms.",
+    )
+    frame_skip = st.slider(
+        "Frame skip",
+        1,
+        10,
+        1,
+        1,
+        help="Use 1 to inspect every frame for small or brief hazards; larger values are faster but may miss them.",
+    )
 
     col1, col2, col3, col4 = st.columns(4)
     with col1:
@@ -367,6 +594,7 @@ def render_analysis_tab() -> None:
             st.error("Unsupported video format. Please upload MP4, AVI, MOV, or MKV.")
             return
 
+        video_path: Path | None = None
         try:
             create_incidents_table()
             video_path = save_uploaded_video(uploaded_file)
@@ -378,9 +606,13 @@ def render_analysis_tab() -> None:
                 "name": zone_name.strip() or DEFAULT_ZONE["name"],
             }
             process_video(
+                session_id=uuid4().hex[:12],
                 video_path=video_path,
                 model_path=model_path_value,
                 confidence_threshold=float(confidence_threshold),
+                knife_confidence=float(knife_confidence),
+                fire_confidence=float(fire_confidence),
+                smoke_confidence=float(smoke_confidence),
                 frame_skip=int(frame_skip),
                 zone=zone,
                 progress_placeholder=progress_placeholder,
@@ -400,17 +632,28 @@ def render_analysis_tab() -> None:
         except Exception as exc:
             st.error(f"Unexpected error during processing: {exc}")
         finally:
-            # Clean up temp video file
-            try:
-                if video_path.exists():
-                    video_path.unlink()
-            except Exception:
-                pass
+            # Clean up the temporary video after capture was released.
+            if video_path is not None:
+                try:
+                    if video_path.exists():
+                        video_path.unlink()
+                except Exception as cleanup_error:
+                    st.warning(f"Temporary upload could not be deleted: {cleanup_error}")
 
 
 def main() -> None:
     st.title(APP_TITLE)
-    st.caption("First milestone: video upload, person detection, intrusion detection, and incident logging.")
+    st.caption("Video upload, detection, and incident logging. Uploaded-video analysis is replay mode and never sends SMS.")
+
+    # Remove abandoned uploads left behind by earlier errors.
+    try:
+        cleanup_result = cleanup_temp_uploads()
+        if cleanup_result.get("failed"):
+            st.warning(
+                f"Could not delete {len(cleanup_result['failed'])} old temporary upload(s)."
+            )
+    except Exception as cleanup_error:
+        st.warning(f"Temporary upload cleanup failed: {cleanup_error}")
 
     create_incidents_table(DATABASE_PATH)
 

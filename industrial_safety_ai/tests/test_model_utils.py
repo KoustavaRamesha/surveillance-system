@@ -1,6 +1,11 @@
 from pathlib import Path
 
-from core.model_utils import resolve_model_path
+from core.model_utils import (
+    missing_capabilities,
+    model_capabilities,
+    resolve_fire_smoke_model_path,
+    resolve_model_path,
+)
 
 
 def test_prefers_model_file_in_models_directory(tmp_path: Path) -> None:

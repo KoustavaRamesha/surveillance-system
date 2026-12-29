@@ -47,6 +47,20 @@ def test_send_sms_alert_successful_dispatch(monkeypatch):
         assert "Restricted area intrusion" in kwargs["data"]["Body"]
 
 
+@pytest.mark.parametrize("source", ["demo", "replay"])
+def test_send_sms_alert_blocks_non_live_sources(monkeypatch, source):
+    import config
+    monkeypatch.setattr(config, "TWILIO_ACCOUNT_SID", "ACmockaccount")
+    monkeypatch.setattr(config, "TWILIO_AUTH_TOKEN", "mocktoken")
+    monkeypatch.setattr(config, "TWILIO_FROM_NUMBER", "+15550001")
+    monkeypatch.setattr(config, "TWILIO_TO_NUMBER", "+15550002")
+    monkeypatch.setattr(config, "TWILIO_SMS_ENABLED", True)
+
+    with patch("requests.post") as mock_post:
+        assert send_sms_alert("scripted alert", async_send=False, source=source) is False
+        mock_post.assert_not_called()
+
+
 def test_test_send_sms_helper(monkeypatch):
     import config
     monkeypatch.setattr(config, "TWILIO_ACCOUNT_SID", "ACmockaccount")

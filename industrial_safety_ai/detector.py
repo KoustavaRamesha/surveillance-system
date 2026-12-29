@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import cv2
-from ultralytics import YOLO
-import numpy as np
 import logging
+import numpy as np
+import torch
+from ultralytics import YOLO
 from config import DEFAULT_IMG_SIZE
 
 from rules import normalize_class_name
@@ -47,7 +49,15 @@ def _resolve_model_source(model_path: str | Path) -> str:
         return str(candidate)
 
     model_name = candidate.name.lower()
-    if model_name in {"yolov8n.pt", "yolov8s.pt", "yolov8m.pt", "yolov8l.pt", "yolov8x.pt", "yolo11m.pt"}:
+    if model_name in {
+        "yolov8n.pt",
+        "yolov8s.pt",
+        "yolov8m.pt",
+        "yolov8l.pt",
+        "yolov8x.pt",
+        "yolo11m.pt",
+        "yolov8s-world.pt",
+    }:
         return model_name
 
     raise FileNotFoundError(f"Model file not found: {candidate}")
@@ -65,8 +75,106 @@ def load_model(model_path: str | Path) -> YOLO:
     return model
 
 
-def infer_frame(model: YOLO, frame, confidence_threshold: float) -> list[dict[str, Any]]:
-    results = model.predict(frame, conf=confidence_threshold, verbose=False)
+def load_fire_smoke_model(model_path: str | Path) -> YOLO:
+    checkpoint_path = Path(model_path)
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"Fire/smoke model file not found: {checkpoint_path}")
+
+    from ultralytics.nn.tasks import _SafeLoad
+
+    if not _SafeLoad.SUPPORTED:
+        raise RuntimeError("Safe fire/smoke model loading requires PyTorch 2.5 or newer.")
+
+    allowed_types = []
+    for entry in _SafeLoad._build():
+        candidate = entry[0] if isinstance(entry, tuple) else entry
+        if isinstance(candidate, type) and candidate not in allowed_types:
+            allowed_types.append(candidate)
+    if set not in allowed_types:
+        allowed_types.append(set)
+
+    with torch.serialization.safe_globals(allowed_types):
+        checkpoint = torch.load(
+            checkpoint_path,
+            map_location="cpu",
+            weights_only=True,
+        )
+
+    if not isinstance(checkpoint, dict):
+        raise TypeError(f"Unsupported fire/smoke checkpoint format: {checkpoint_path}")
+    weights = checkpoint.get("ema") or checkpoint.get("model")
+    if not isinstance(weights, torch.nn.Module):
+        raise TypeError(f"Unsupported fire/smoke checkpoint format: {checkpoint_path}")
+
+    model = YOLO("yolo26s.yaml", task="detect", verbose=False)
+    model.model = weights
+    model.task = "detect"
+    model.overrides = model._reset_ckpt_args(weights.args)
+    model.model.args = model.overrides
+    model.ckpt = checkpoint
+    model.ckpt_path = str(checkpoint_path)
+    model.overrides["model"] = str(checkpoint_path)
+    model.overrides["task"] = "detect"
+    model.model_name = str(checkpoint_path)
+
+    try:
+        model.fuse()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Fire/smoke model fusion failed: %s", exc)
+    return model
+
+
+@dataclass
+class FireDetectionConfirmer:
+    min_hits: int = 3
+    min_span_seconds: float = 0.5
+    window_seconds: float = 1.5
+    _fire_frames: deque[int] = field(init=False, default_factory=deque)
+
+    def filter(
+        self,
+        detections: list[dict[str, Any]],
+        frame_index: int,
+        video_fps: float,
+    ) -> list[dict[str, Any]]:
+        fire_detections = [
+            detection
+            for detection in detections
+            if normalize_class_name(detection.get("label", "")) == "fire"
+        ]
+        if fire_detections and (
+            not self._fire_frames or self._fire_frames[-1] != frame_index
+        ):
+            self._fire_frames.append(frame_index)
+
+        fps = video_fps if video_fps > 0 else 30.0
+        window_frames = max(1, round(self.window_seconds * fps))
+        while self._fire_frames and frame_index - self._fire_frames[0] > window_frames:
+            self._fire_frames.popleft()
+
+        confirmed = (
+            len(self._fire_frames) >= self.min_hits
+            and self._fire_frames[-1] - self._fire_frames[0]
+            >= round(self.min_span_seconds * fps)
+        )
+        return [
+            detection
+            for detection in detections
+            if normalize_class_name(detection.get("label", "")) != "fire"
+            or confirmed
+        ]
+
+
+def infer_frame(
+    model: YOLO,
+    frame,
+    confidence_threshold: float,
+    imgsz: int | None = None,
+) -> list[dict[str, Any]]:
+    predict_options = {"conf": confidence_threshold, "verbose": False}
+    if imgsz is not None:
+        predict_options["imgsz"] = imgsz
+    results = model.predict(frame, **predict_options)
     if not results:
         return []
 
@@ -109,9 +217,14 @@ def track_frame(model: YOLO, frame: np.ndarray, confidence_threshold: float, img
     if imgsz is None:
         imgsz = int(DEFAULT_IMG_SIZE)
 
-    # ultralytics model.track accepts numpy arrays as source
-    # Use quantize instead of deprecated half parameter
-    kwargs = {"conf": float(confidence_threshold), "verbose": False}
+    # Choose precision and device explicitly; CPU inference must remain FP32.
+    use_cuda = torch.cuda.is_available()
+    kwargs = {
+        "conf": float(confidence_threshold),
+        "verbose": False,
+        "device": 0 if use_cuda else "cpu",
+        "half": use_cuda,
+    }
     if imgsz:
         kwargs["imgsz"] = int(imgsz)
     if tracker:

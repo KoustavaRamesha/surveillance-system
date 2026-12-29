@@ -31,15 +31,27 @@ DATABASE_PATH = BASE_DIR / "incidents.db"
 
 APP_TITLE = "Real-Time AI Surveillance and Safety Guidance System for Industrial Workplaces"
 DEFAULT_MODEL_PATH = MODELS_DIR / "yolo11m.pt"
+FIRE_SMOKE_MODEL_PATH = MODELS_DIR / "fire_smoke_yolo26.pt"
+# Explicit model roles. The primary model must be a general-purpose detector
+# (person, knife, ...). Fire and smoke come from the supplementary model.
+PRIMARY_MODEL_FILENAMES = ("yolo11m.pt", "yolo11s.pt", "yolo11n.pt", "yolov8s.pt", "yolov8n.pt")
+FIRE_SMOKE_MODEL_FILENAMES = ("fire_smoke_yolo26.pt", "fire_smoke.pt")
+FIRE_SMOKE_NAME_MARKERS = ("fire_smoke", "fire-smoke", "firesmoke")
+# Operating modes: live monitoring, video analysis (replay), demo.
+OPERATING_MODES = ("live", "replay", "demo")
+SMS_ALLOWED_SOURCES = ("live",)
 DEFAULT_FRAME_SKIP = 3
+DEFAULT_KNIFE_CONFIDENCE = 0.15
+DEFAULT_FIRE_CONFIDENCE = 0.75
+DEFAULT_SMOKE_CONFIDENCE = 0.25
 ALERT_COOLDOWN_SECONDS = 10
 DEFAULT_ZONE = {"x1": 100, "y1": 100, "x2": 400, "y2": 400, "name": "Restricted Zone"}
 SUPPORTED_VIDEO_FORMATS = {".mp4", ".avi", ".mov", ".mkv"}
 DEFAULT_STATUS = "Open"
 INCIDENT_STATUSES = ["Open", "Acknowledged", "Resolved"]
 DEFAULT_AI_FPS = 8
-DEFAULT_DISPLAY_FPS = 60
-DEFAULT_IMG_SIZE = 320
+DEFAULT_DISPLAY_FPS = 15
+DEFAULT_IMG_SIZE = 640
 # Stabilizer / smoothing defaults
 STABILIZER_IOU_THRESHOLD = 0.35
 STABILIZER_ALPHA = 0.6
@@ -73,7 +85,8 @@ TWILIO_API_KEY_SID = os.getenv("TWILIO_API_KEY_SID", "")
 TWILIO_API_KEY_SECRET = os.getenv("TWILIO_API_KEY_SECRET", "")
 TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
 TWILIO_TO_NUMBER = os.getenv("TWILIO_TO_NUMBER", "")
-TWILIO_SMS_ENABLED = os.getenv("TWILIO_SMS_ENABLED", "true").lower() in ("true", "1", "yes")
+# Outbound SMS stays off until it is explicitly enabled.
+TWILIO_SMS_ENABLED = os.getenv("TWILIO_SMS_ENABLED", "false").lower() in ("true", "1", "yes")
 
 for directory in (MODELS_DIR, DATASETS_DIR, EVIDENCE_DIR, TRAINING_RUNS_DIR, TEMP_DIR):
     directory.mkdir(parents=True, exist_ok=True)

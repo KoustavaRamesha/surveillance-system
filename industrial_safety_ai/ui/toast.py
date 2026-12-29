@@ -171,7 +171,7 @@ class ToastNotification(QFrame):
                 border: 1px solid rgba(255, 255, 255, 0.1);
                 border-radius: 11px;
                 font-weight: bold;
-                font-size: 10px;
+                font-size: 10pt;
             }
             QPushButton:hover {
                 color: #FFFFFF;
@@ -207,7 +207,7 @@ class ToastNotification(QFrame):
             border: 1px solid #232B3E;
             border-radius: 4px;
             padding: 2px 7px;
-            font-size: 10px;
+            font-size: 10pt;
             font-weight: 600;
         """)
         chips_row.addWidget(cam_chip)
@@ -219,7 +219,7 @@ class ToastNotification(QFrame):
             border: 1px solid #232B3E;
             border-radius: 4px;
             padding: 2px 7px;
-            font-size: 10px;
+            font-size: 10pt;
             font-weight: 600;
         """)
         chips_row.addWidget(zone_chip)
@@ -233,7 +233,7 @@ class ToastNotification(QFrame):
                 border: 1px solid #232B3E;
                 border-radius: 4px;
                 padding: 2px 6px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: bold;
             """)
             chips_row.addWidget(conf_chip)
@@ -250,7 +250,7 @@ class ToastNotification(QFrame):
             rec_lbl.setWordWrap(True)
             rec_lbl.setStyleSheet("""
                 color: #E2E8F0;
-                font-size: 10px;
+                font-size: 10pt;
                 background: rgba(0, 0, 0, 0.35);
                 border-left: 2px solid #F59E0B;
                 border-radius: 3px;
@@ -274,7 +274,7 @@ class ToastNotification(QFrame):
                     color: #E2E8F0;
                     border: 1px solid #2F3B54;
                     border-radius: 4px;
-                    font-size: 10px;
+                    font-size: 10pt;
                     font-weight: 600;
                     padding: 2px 10px;
                 }
@@ -298,7 +298,7 @@ class ToastNotification(QFrame):
                 color: #6EE7B7;
                 border: 1px solid #059669;
                 border-radius: 4px;
-                font-size: 10px;
+                font-size: 10pt;
                 font-weight: bold;
                 padding: 2px 14px;
             }

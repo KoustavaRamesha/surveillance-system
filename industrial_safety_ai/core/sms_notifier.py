@@ -70,16 +70,25 @@ def _dispatch_twilio_request(
         return {"success": False, "status_code": 0, "sid": None, "error": str(exc)}
 
 
-def send_sms_alert(message: str, async_send: bool = True) -> bool:
+def send_sms_alert(message: str, async_send: bool = True, source: str = "live") -> bool:
     """
     Send an SMS alert via Twilio for critical safety events (e.g., restricted area intrusions).
 
+    Only live monitoring events may send real SMS. Demo and replay/video-analysis
+    events are always blocked here, even when credentials are configured.
     If TWILIO_SMS_ENABLED is False or credentials/phone numbers are unconfigured,
     logs the alert simulation without raising errors.
     If async_send is True, dispatches the HTTP request in a background thread to prevent
     blocking the video capture and inference pipelines.
     """
-    if not getattr(config, "TWILIO_SMS_ENABLED", True):
+    if source != "live":
+        logger.warning(
+            "SMS blocked for source '%s'. Only live monitoring may send real messages.",
+            source,
+        )
+        return False
+
+    if not getattr(config, "TWILIO_SMS_ENABLED", False):
         logger.debug("Twilio SMS dispatch is disabled in config.")
         return False
 

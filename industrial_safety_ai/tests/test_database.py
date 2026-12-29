@@ -37,3 +37,34 @@ def test_update_status(tmp_path: Path):
     update_incident_status(row_id, "Acknowledged", db_path=db)
     incidents = read_incidents(db_path=db)
     assert incidents[0]["status"] == "Acknowledged"
+
+
+def test_source_type_isolates_demo_records(tmp_path: Path):
+    db = tmp_path / "test.db"
+    create_incidents_table(db)
+    add_incident(
+        event_type="fire",
+        severity="Critical",
+        zone="Zone A",
+        confidence=0.95,
+        recommendation="Evacuate",
+        evidence_image_path="/fake/live.jpg",
+        db_path=db,
+        source_type="live",
+    )
+    add_incident(
+        event_type="fire",
+        severity="Critical",
+        zone="Zone A",
+        confidence=0.9,
+        recommendation="Simulated",
+        evidence_image_path="/fake/demo.jpg",
+        db_path=db,
+        source_type="demo",
+        session_id="demo-session",
+    )
+
+    live_rows = read_incidents(db_path=db, source_type="live")
+    demo_rows = read_incidents(db_path=db, source_type="demo")
+    assert [row["evidence_image_path"] for row in live_rows] == ["/fake/live.jpg"]
+    assert [row["session_id"] for row in demo_rows] == ["demo-session"]

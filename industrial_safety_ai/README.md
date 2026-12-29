@@ -32,10 +32,10 @@ Shared Modules
 
 ## Key Features
 
-- **Real-Time Video Analytics**: Process high-speed camera feeds smoothly at 30 FPS using CUDA-accelerated YOLO object detection.
+- **Video Analytics**: CUDA-accelerated YOLO object detection. The default AI inference target is 8 FPS per cycle (`DEFAULT_AI_FPS`) with dashboard display up to 15 FPS (`DEFAULT_DISPLAY_FPS`). These are separate from camera capture FPS. The desktop header shows measured inference FPS, frame age, dropped frames and alert latency. Multi-camera capacity has not yet been fully benchmarked; use `tools/benchmark_inference.py` and `tools/benchmark_multi_camera.py` to measure your hardware.
 - **Interactive Restricted Zones**: Draw custom restricted areas directly on the camera feed using the built-in UI tool.
 - **Active Alert System**: Instantly warns operators by flashing camera borders red when critical incidents (e.g., Fire, Zone Intrusions) occur.
-- **SMS Notifications**: Dispatches automated SMS alerts for high-severity safety breaches (mocked for demo purposes).
+- **SMS Notifications**: Sends real Twilio SMS alerts for critical/high live incidents only. SMS is off by default (`TWILIO_SMS_ENABLED=false`). Demo mode and uploaded-video analysis never send SMS. Delivery state is stored in the `notifications` table, and queued or failed messages are retried at startup.
 - **Automated Incident Logging**: Automatically captures evidence screenshots and saves them into an SQLite database.
 - **Dual Dashboard Support**: Use either the robust Desktop PySide6 UI or the Web-based Streamlit UI.
 
@@ -61,8 +61,20 @@ The custom model can detect these classes:
 - `no_vest`
 - `fire`
 - `smoke`
+- `knife`
 
 Label normalisation is built into the app, so variants such as `no-hardhat`, `no_hardhat`, `without_helmet`, and `no helmet` are mapped to `no_helmet`.
+
+The default YOLO checkpoint is a general-purpose COCO model. It includes a `knife` class but not `fire` or `smoke`. When the selected model lacks those labels, video analysis supplements it with a separate YOLOv26-S checkpoint trained for fire and smoke. Download the checkpoint into `models/fire_smoke_yolo26.pt` from [Beehzod/yolov26-fire-smoke-detection](https://huggingface.co/Beehzod/yolov26-fire-smoke-detection) at revision `c3862179dc09f616330a2f183271167276e8af37` (SHA-256 `283C996482E26013F6E60559AD25C49F38F3AA9937961C8C33AAA7D0FC8D1D59`). The checkpoint is licensed CC-BY-4.0; attribution and dataset licensing terms still apply. The model card reports mAP50 0.9177 and recall 0.8958, but these figures are publisher-reported and unverified. Knife detections are logged as high-severity incidents.
+
+On Windows, download the pinned checkpoint from the project directory:
+
+```powershell
+curl.exe --fail --location "https://huggingface.co/Beehzod/yolov26-fire-smoke-detection/resolve/c3862179dc09f616330a2f183271167276e8af37/best.pt" --output "models\fire_smoke_yolo26.pt"
+Get-FileHash "models\fire_smoke_yolo26.pt" -Algorithm SHA256
+```
+
+Safe loading of this YOLOv26 checkpoint requires Ultralytics 8.4.115+ and PyTorch 2.5+ (included in `requirements.txt`). Fire alerts require at least three fire detections spanning 0.5 seconds within a 1.5-second window, to suppress brief fire-like predictions. The video-analysis page also uses separate knife, fire, and smoke confidence thresholds and checks every frame by default. Lower thresholds and higher input resolution can be slower and can create false alarms. Validate on representative footage: the provided sample clip contains colored smoke effects, not real fire, and the alternative detector can confuse those effects with flames. The app is a prototype, not a certified life-safety alarm.
 
 ### Training a custom model
 

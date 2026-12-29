@@ -23,3 +23,8 @@ def test_person_is_not_loggable():
 
 def test_no_helmet_is_loggable():
     assert is_loggable_incident("no_helmet")
+
+
+def test_knife_is_loggable_as_high_severity_incident():
+    assert is_loggable_incident("knife")
+    assert get_event_rule("knife")["severity"] == "High"

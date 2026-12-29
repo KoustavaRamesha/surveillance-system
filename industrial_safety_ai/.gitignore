@@ -11,9 +11,16 @@ venv/
 temp_uploads/
 evidence/
 training_runs/
+backups/
+*.log
+*.stdout.log
+*.stderr.log
 models/*.pt
 !models/yolov8n.pt
 .DS_Store
 .env
 *.env
 
+# Local model weights (large binaries)
+weights/
+yolov8s-world.pt

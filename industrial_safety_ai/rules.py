@@ -12,6 +12,7 @@ SUPPORTED_MODEL_LABELS = (
     "no_vest",
     "fire",
     "smoke",
+    "knife",
 )
 
 INCIDENT_CLASSES = {
@@ -20,6 +21,7 @@ INCIDENT_CLASSES = {
     "no_vest",
     "fire",
     "smoke",
+    "knife",
     "worker_fall",
     "machinery_hazard",
     "overcrowding",
@@ -160,6 +162,12 @@ EVENT_RULES: Dict[str, Dict[str, str]] = {
         "severity": "Critical",
         "recommendation": (
             "Verify the camera feed, notify the safety team, inspect the zone, and begin the approved emergency procedure if confirmed."
+        ),
+    },
+    "knife": {
+        "severity": "High",
+        "recommendation": (
+            "Keep a safe distance, notify site security, and follow the site's weapon-response procedure."
         ),
     },
     "worker_fall": {
