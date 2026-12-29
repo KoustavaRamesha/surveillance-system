@@ -1078,6 +1078,40 @@ p {
   flex-wrap: wrap;
 }
 
+.detected {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.detected-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-height: 160px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.detected-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--fill-2);
+}
+
+.detected-text {
+  font-size: 0.8125rem;
+}
+
 .zone-stage {
   display: flex;
   align-items: center;

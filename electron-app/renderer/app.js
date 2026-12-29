@@ -33,6 +33,7 @@ const state = {
   cameraRefreshTimer: null,
   zoneCameraId: null,
   zoneObjectUrl: null,
+  detecting: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -72,6 +73,9 @@ const ui = {
   addError: $("add-camera-error"),
   addCancel: $("add-camera-cancel"),
   addSubmit: $("add-camera-submit"),
+  detectButton: $("detect-cameras"),
+  detectedStatus: $("detected-status"),
+  detectedList: $("detected-list"),
   zoneDialog: $("zone-dialog"),
   zoneTitle: $("zone-title"),
   zoneCanvas: $("zone-canvas"),
@@ -1088,8 +1092,58 @@ async function pollEvents() {
 function openAddCamera() {
   ui.addError.hidden = true;
   ui.addForm.reset();
+  ui.detectedStatus.hidden = true;
+  ui.detectedList.hidden = true;
+  ui.detectedList.replaceChildren();
   ui.addDialog.showModal();
   ui.cameraName.focus();
+  detectUsbCameras();
+}
+
+async function detectUsbCameras() {
+  if (state.detecting) return;
+  state.detecting = true;
+  ui.detectButton.disabled = true;
+  ui.detectButton.textContent = "Scanning…";
+  try {
+    const response = await api("/api/devices", {}, 40000);
+    const devices = response.devices || [];
+    const free = devices.filter((device) => device.detected === true);
+    ui.detectedList.replaceChildren();
+    for (const device of devices) {
+      const item = make("li", "detected-item");
+      const text = make("span", "detected-text");
+      if (device.detected === true) {
+        text.textContent = `USB camera ${device.index} — found on this computer`;
+        const use = make("button", "button tinted small", "Use");
+        use.type = "button";
+        use.setAttribute("aria-label", `Use USB camera ${device.index}`);
+        use.addEventListener("click", () => {
+          ui.cameraSource.value = String(device.index);
+          if (!ui.cameraName.value.trim()) ui.cameraName.value = `USB camera ${device.index}`;
+          ui.cameraName.focus();
+        });
+        item.append(text, use);
+      } else {
+        text.textContent = `USB ${device.index} — added as ${device.camera_name}`;
+        item.append(text);
+      }
+      ui.detectedList.append(item);
+    }
+    ui.detectedList.hidden = devices.length === 0;
+    ui.detectedStatus.textContent =
+      free.length > 0
+        ? `${free.length} new USB camera${free.length === 1 ? "" : "s"} found. New USB cameras are added and connected automatically. Press Use to add one with a name you choose.`
+        : "No new USB cameras found.";
+    ui.detectedStatus.hidden = false;
+  } catch (error) {
+    ui.detectedStatus.textContent = `Camera scan failed: ${error.message}`;
+    ui.detectedStatus.hidden = false;
+  } finally {
+    state.detecting = false;
+    ui.detectButton.disabled = false;
+    ui.detectButton.textContent = "Scan USB cameras";
+  }
 }
 
 async function submitAddCamera(event) {
@@ -1481,6 +1535,7 @@ function bindEvents() {
 
   ui.addForm.addEventListener("submit", submitAddCamera);
   ui.addCancel.addEventListener("click", () => ui.addDialog.close());
+  ui.detectButton.addEventListener("click", detectUsbCameras);
   ui.zoneSave.addEventListener("click", saveZone);
   ui.zoneClear.addEventListener("click", clearZone);
   ui.zoneCancel.addEventListener("click", () => ui.zoneDialog.close());

@@ -52,6 +52,7 @@ the panels does not stop detection.
 - Live previews share one WebSocket connection (`/api/ws`), so grid layouts up to 4x4 do not hit browser connection limits. Tiles reconnect and retry automatically
 - Layout switch: 1x1, 2x2, 3x3, 4x4. Selecting a camera in the sidebar pins it into the visible grid; a note lists other connected cameras that keep monitoring off-screen
 - Connect, disconnect, connect-all, disconnect-all, add camera (USB index, video file, or RTSP/HTTP URL), remove camera. Bulk connect returns per-camera errors
+- USB camera auto-detection: the backend scans USB indices 0 to 9 shortly after start and every 15 s. A detected USB camera that is not registered yet is added (for example `CAM-USB-1`, "USB camera 1") and connected. Registered USB indices are never probed, so running cameras are not touched. The Add Camera dialog also scans when it opens and lists every USB device: detected ones get a **Use** button, registered ones show their camera name
 - Restricted zone per camera: press the zone button on a tile. Draw a box on a snapshot of the camera picture, or type the box corners as percentages of the frame, then give the zone a name and save. The tile shows "Zone: name" and the annotated picture draws the box. A person inside the box logs a restricted area intrusion. "Clear zone" removes it. Zones are saved in the camera row, so they survive restarts and also work for disconnected cameras
 - Input modes: USB and RTSP/HTTP streams are **live**; recorded video files are **replay** and never send SMS alerts. Sidebar and tile show a Replay marker, and a banner explains that replay notifications are off
 - Recorded files play at their native speed and end in a **Replay finished** state. Press **Replay** to watch again
@@ -67,5 +68,5 @@ the panels does not stop detection.
 - Camera sources are shown in a safe form in the UI: RTSP credentials and query values are hidden, and file sources show only the file name.
 - The `.env` file of `industrial_safety_ai` controls notification settings (`TWILIO_SMS_ENABLED`, etc.). The backend reports `sms_enabled` from that environment. Only live incidents can enqueue notifications; replay, demo and unknown sources are rejected in the notification queue, including on retry.
 - Detections from recorded files are stored with source type `replay`. Detection limits come from the loaded model: helmet and vest checks appear as unavailable unless the fire/smoke + PPE model is present.
-- Registered cameras start disconnected after a restart. Set `SURVEILLANCE_AUTO_CONNECT=1` before `npm start` to reconnect all enabled cameras automatically at startup.
+- Enabled registered cameras reconnect automatically at startup. Set `SURVEILLANCE_AUTO_CONNECT=0` before `npm start` to keep them disconnected. Set `SURVEILLANCE_AUTO_DISCOVERY=0` to turn off USB camera detection.
 - If the model or camera is already in use by another running instance of the desktop app, stop that instance first.

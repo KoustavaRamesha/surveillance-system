@@ -115,6 +115,29 @@ def _camera_mode(camera: dict[str, Any]) -> str:
     return _classify_source(camera.get("source"))[1]
 
 
+USB_SCAN_MAX_INDEX = 9
+AUTO_DISCOVERY_INTERVAL_S = 15.0
+
+
+def _probe_usb_index(index: int) -> bool:
+    """Return True when a USB camera at this index opens and gives one frame."""
+    cap = None
+    try:
+        cap = cv2.VideoCapture(int(index))
+        if not cap or not cap.isOpened():
+            return False
+        ok, frame = cap.read()
+        return bool(ok and frame is not None)
+    except Exception:
+        return False
+    finally:
+        if cap is not None:
+            try:
+                cap.release()
+            except Exception:
+                pass
+
+
 def _parse_zone(camera: dict[str, Any]) -> dict[str, Any] | None:
     """Return the camera zone as percentages {name, x1, y1, x2, y2}, or None."""
     raw = camera.get("zone_config")
@@ -227,6 +250,7 @@ class SurveillanceService:
         self._fire_failed = False
         self._events: deque[dict[str, Any]] = deque(maxlen=400)
         self._event_seq = 0
+        self._shutting_down = False
 
         self.inference.detection_ready.connect(self._on_detections, DIRECT)
         self.inference.status_updated.connect(self._on_inference_status, DIRECT)
@@ -249,6 +273,100 @@ class SurveillanceService:
                 daemon=True,
                 name="AutoConnect",
             ).start()
+        threading.Thread(
+            target=self._auto_discover_usb,
+            daemon=True,
+            name="AutoDiscoverUSB",
+        ).start()
+
+    def scan_usb_cameras(self) -> list[dict[str, Any]]:
+        """List USB camera indices that are registered or currently detected.
+
+        Registered indices are not probed, so running cameras are never touched.
+        """
+        registered: dict[int, dict[str, Any]] = {}
+        for cam in camera_db.list_cameras():
+            source = str(cam.get("source") or "").strip()
+            if source.isdigit():
+                registered[int(source)] = cam
+        devices: list[dict[str, Any]] = []
+        for index in range(USB_SCAN_MAX_INDEX + 1):
+            cam = registered.get(index)
+            if cam is not None:
+                devices.append(
+                    {
+                        "index": index,
+                        "detected": None,
+                        "camera_id": cam.get("camera_id"),
+                        "camera_name": cam.get("name") or cam.get("camera_id"),
+                    }
+                )
+                continue
+            if _probe_usb_index(index):
+                devices.append(
+                    {"index": index, "detected": True, "camera_id": None, "camera_name": None}
+                )
+        return devices
+
+    def discover_usb_cameras(self) -> list[dict[str, Any]]:
+        """Add and connect USB cameras that are detected but not registered yet."""
+        existing = camera_db.list_cameras()
+        used_ids = {str(cam.get("camera_id")) for cam in existing}
+        used_sources = {str(cam.get("source") or "").strip() for cam in existing}
+        added: list[dict[str, Any]] = []
+        for device in self.scan_usb_cameras():
+            if device.get("detected") is not True:
+                continue
+            index = int(device["index"])
+            if str(index) in used_sources:
+                continue
+            camera_id = f"CAM-USB-{index}"
+            if camera_id in used_ids:
+                camera_id = f"CAM-USB-{index}-{uuid4().hex[:4].upper()}"
+            camera_data = {
+                "camera_id": camera_id,
+                "name": f"USB camera {index}",
+                "location": f"USB camera {index}",
+                "source_type": "USB",
+                "source": str(index),
+                "username": None,
+                "enabled": True,
+                "analytics_enabled": True,
+                "recording_enabled": False,
+                "expected_resolution": None,
+                "expected_fps": None,
+            }
+            try:
+                camera_db.add_camera(camera_data)
+            except Exception:
+                continue
+            camera = camera_db.get_camera(camera_id) or camera_data
+            with self._lock:
+                self._cameras[camera_id] = camera
+            used_ids.add(camera_id)
+            used_sources.add(str(index))
+            self._push_event("camera", {"camera_id": camera_id, "status": "USB camera detected"})
+            try:
+                self.connect_camera(camera_id)
+            except Exception:
+                pass
+            added.append(self._camera_payload(camera))
+        return added
+
+    def _auto_discover_usb(self) -> None:
+        """Watch for USB cameras that get plugged in and add them automatically."""
+        if os.environ.get("SURVEILLANCE_AUTO_DISCOVERY", "1").strip() == "0":
+            return
+        time.sleep(2.0)
+        while not self._shutting_down:
+            try:
+                self.discover_usb_cameras()
+            except Exception as exc:
+                self._last_message = f"USB camera discovery failed: {exc}"
+            slept = 0.0
+            while slept < AUTO_DISCOVERY_INTERVAL_S and not self._shutting_down:
+                time.sleep(0.5)
+                slept += 0.5
 
     def _auto_connect_registered(self) -> None:
         """Optional startup reconnection (SURVEILLANCE_AUTO_CONNECT=1)."""
@@ -267,6 +385,7 @@ class SurveillanceService:
             self._last_message = f"Notification retry failed: {exc}"
 
     def shutdown(self) -> None:
+        self._shutting_down = True
         with self._lock:
             workers = list(self._workers.items())
             self._workers.clear()
@@ -950,6 +1069,10 @@ class ApiHandler(BaseHTTPRequestHandler):
 
             if route == "/api/cameras":
                 self._send_json({"cameras": service.list_cameras()})
+                return
+
+            if route == "/api/devices":
+                self._send_json({"devices": service.scan_usb_cameras()})
                 return
 
             if route == "/api/incidents":

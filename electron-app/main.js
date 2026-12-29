@@ -67,7 +67,13 @@ async function startBackend() {
 
   backendProcess = spawn(python, ["-u", BACKEND_SCRIPT, "--port", String(port)], {
     cwd: __dirname,
-    env: { ...process.env, SURVEILLANCE_PORT: String(port), PYTHONIOENCODING: "utf-8" },
+    env: {
+      ...process.env,
+      SURVEILLANCE_PORT: String(port),
+      PYTHONIOENCODING: "utf-8",
+      // Reconnect enabled cameras at startup unless the user turns it off.
+      SURVEILLANCE_AUTO_CONNECT: process.env.SURVEILLANCE_AUTO_CONNECT ?? "1",
+    },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
